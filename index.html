@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta name="atlas-mode" content="static">
+  <meta property="og:title" content="ContrasTED · CATH v4.4 Domain Atlas">
+  <meta property="og:description" content="Interactive 2-D atlas of 120,707 CATH v4.4 S100 protein domains embedded in 128-D ContrasTED space.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="./contrasted-logo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browse CATH domains in the ContrasTED embedding space.">
+  <title>ContrasTED · CATH domain atlas</title>
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./3Dmol-min.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-left">
+      <button id="toggle-left" class="panel-toggle" aria-label="Toggle Explorer & Batch Query drawer" aria-pressed="false" title="Explorer & Batch Query (Q)">
+        <span class="sidebar-icon left" aria-hidden="true"></span>
+      </button>
+      <a class="brand" href="./" title="Reset view">
+        <img src="./contrasted-logo.png" alt="ContrasTED" class="brand-logo" width="106" height="28">
+        <span class="brand-sub">CATH v4.4 Atlas</span>
+      </a>
+    </div>
+
+    <div class="search">
+      <span class="search-icon" aria-hidden="true"></span>
+      <input id="search" aria-label="Search domains and CATH groups" type="search" role="combobox"
+        aria-autocomplete="list" aria-expanded="false" aria-controls="results"
+        placeholder="Search domain ID, CATH code or fold — e.g. 1r30A00, 3.20.20, Rossmann" autocomplete="off" spellcheck="false" disabled>
+      <kbd aria-hidden="true">/</kbd>
+      <div class="results" id="results" role="listbox" aria-label="Search results" hidden></div>
+    </div>
+
+    <div class="bar-right">
+      <label class="color-by">
+        <span>Colour</span>
+        <select id="color-mode" aria-label="Colour domains by" disabled>
+          <option value="class">CATH class</option>
+          <option value="architecture">Architecture</option>
+          <option value="superfamily">Superfamily</option>
+          <option value="length">Domain length</option>
+          <option value="density">Map density</option>
+        </select>
+      </label>
+
+      <button class="bar-btn" id="chart-open" type="button" title="Open Periodic Table of Folds (F)">Fold Chart</button>
+      <button class="bar-btn" id="share-link" type="button" title="Copy shareable link to current view">
+        <span id="share-label">Share</span>
+      </button>
+      <button class="bar-btn icon-only" id="toggle-theme" type="button" aria-label="Switch colour theme" title="Toggle Dark / Light theme">☀</button>
+      <button class="bar-btn" id="about-open" type="button"><span class="info-icon" aria-hidden="true">i</span> Method</button>
+      <button id="toggle-right" class="panel-toggle" aria-label="Toggle Inspector panel" aria-pressed="true" title="Toggle Inspector (])">
+        <span class="sidebar-icon right" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="app" id="workspace">
+    <!-- Collapsible Left Drawer: Batch Query & Discovery Explorer (Biohub-inspired) -->
+    <aside class="explorer" id="explorer-drawer" aria-label="Explorer and batch query" hidden>
+      <div class="explorer-inner">
+        <section class="explorer-section">
+          <h3>Batch Domain / PDB Query</h3>
+          <p class="section-note">Paste CATH domain IDs (e.g. <code>1r30A00</code>) or 4-letter PDB codes separated by spaces, commas, or newlines.</p>
+          <textarea id="batch-input" rows="4" spellcheck="false" placeholder="1r30A00 4jyeA00 1oaiA00&#10;3cix 2b3i"></textarea>
+          <div class="batch-actions">
+            <button id="batch-apply" class="btn-primary" type="button">Highlight on map</button>
+            <button id="batch-clear" class="btn-ghost" type="button">Clear</button>
+          </div>
+          <div id="batch-status" class="batch-status" hidden></div>
+        </section>
+
+        <section class="explorer-section">
+          <h3>Landmark Folds</h3>
+          <div class="explorer-list" id="explorer-folds"></div>
+        </section>
+
+        <section class="explorer-section">
+          <h3>Discovery Views</h3>
+          <div class="explorer-list">
+            <button type="button" class="explorer-preset" data-mode="architecture">
+              <i class="swatch-dot" style="background:#4cc3c8"></i>
+              <span>Architecture landscape</span>
+              <small>CATH A</small>
+            </button>
+            <button type="button" class="explorer-preset" data-mode="superfamily">
+              <i class="swatch-dot" style="background:#f0b44c"></i>
+              <span>Superfamily islands</span>
+              <small>CATH H</small>
+            </button>
+            <button type="button" class="explorer-preset" data-mode="length">
+              <i class="swatch-dot" style="background:#59c27a"></i>
+              <span>Domain length gradient</span>
+              <small>aa</small>
+            </button>
+            <button type="button" class="explorer-preset" data-mode="density">
+              <i class="swatch-dot" style="background:#a68ff0"></i>
+              <span>2-D map density</span>
+              <small>KDE</small>
+            </button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Center Map Stage -->
+    <section class="stage" id="map-view" aria-label="Domain map">
+      <canvas id="map" tabindex="0" aria-label="ContrasTED map of CATH domains. Use arrow keys to pan and plus or minus to zoom."></canvas>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+
+      <div class="map-loading" id="map-loading" role="status">
+        <img src="./contrasted-logo.png" alt="ContrasTED" class="loading-logo" width="200" height="53">
+        <div class="loading-bar"><i></i></div>
+        <span>Loading 120,707 CATH v4.4 domains</span>
+      </div>
+
+      <div class="active-filter" id="active-filter" hidden>
+        <span class="filter-code" id="filter-code"></span>
+        <span class="filter-name" id="filter-name"></span>
+        <span class="filter-count" id="filter-count"></span>
+        <button id="clear-filter" aria-label="Clear filter" title="Clear filter (Esc)">×</button>
+      </div>
+
+      <div class="lasso-bar" id="lasso-bar" hidden>
+        <div class="lasso-head">
+          <strong id="lasso-count">0 domains selected</strong>
+          <div class="lasso-actions">
+            <button id="lasso-export" class="btn-primary sm" type="button" title="Download selected domains as TSV">Export TSV</button>
+            <button id="lasso-clear" class="btn-ghost sm" type="button" aria-label="Clear selection" title="Clear selection (Esc)">×</button>
+          </div>
+        </div>
+        <div class="lasso-summary" id="lasso-summary"></div>
+      </div>
+
+      <div class="map-controls" role="group" aria-label="Map navigation">
+        <button id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button id="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <button id="zoom-fit" aria-label="Fit visible domains" title="Fit visible domains (Home)"><span class="fit-icon" aria-hidden="true"></span></button>
+        <button id="toggle-labels" aria-label="Show group labels" aria-pressed="true" title="Labels (L)"><span class="label-icon" aria-hidden="true">Aa</span></button>
+        <button id="toggle-territories" aria-label="Show fold territories" aria-pressed="true" title="Fold territories (T)"><span class="territory-icon" aria-hidden="true"></span></button>
+        <button id="toggle-lasso" aria-label="Lasso select domains" aria-pressed="false" title="Lasso select & export TSV (S)"><span class="lasso-icon" aria-hidden="true"></span></button>
+        <button id="export-png" aria-label="Download the current view as PNG" title="Download view as PNG"><span class="download-icon" aria-hidden="true"></span></button>
+      </div>
+
+      <div id="tooltip" class="map-tooltip" hidden></div>
+      <div class="legend" id="legend" aria-label="Legend"></div>
+      <button id="overview-button" class="overview" aria-label="Overview map. Click to move the view." title="Click to move the view">
+        <canvas id="overview" aria-hidden="true"></canvas>
+      </button>
+      <footer class="status">
+        <span id="visible-count" role="status">Loading</span>
+        <span class="hint" id="status-hint">Drag to pan · scroll to zoom · click domain or label · Q query · S lasso</span>
+        <span id="zoom-value">1.0×</span>
+      </footer>
+    </section>
+
+    <!-- Collapsible Right Inspector -->
+    <aside class="inspector" id="inspector-panel" aria-labelledby="domain-id">
+      <div class="inspection-empty" id="inspection-empty">
+        <h2>CATH Domain Universe</h2>
+        <p>120,707 CATH v4.4 S100 domains embedded in 128-D ContrasTED space. Mainly-α, mainly-β, and α/β form distinct regions with major folds signposted at 1×.</p>
+        <dl class="overview-stats">
+          <div><dt>Domains</dt><dd id="stat-domains">…</dd></div>
+          <div><dt>Superfamilies</dt><dd id="stat-sf">…</dd></div>
+          <div><dt>Topologies</dt><dd id="stat-t">…</dd></div>
+          <div><dt>Architectures</dt><dd id="stat-a">…</dd></div>
+        </dl>
+        <h3>Start with a fold</h3>
+        <div class="chips" id="start-chips"></div>
+        <h3>Reading the map</h3>
+        <ul class="reading">
+          <li><strong>Click a domain</strong> to inspect its 3-D structure, interactive sequence, exact 128-D neighbours, and cross-superfamily bridges.</li>
+          <li><strong>Show Similar</strong> spotlights the top-50 exact 128-D neighbours on the map; click <strong>⇄</strong> (or Shift-click) to compare two structures side by side.</li>
+          <li>Press <strong>Q</strong> for batch ID/PDB queries, <strong>S</strong> to lasso-select &amp; export TSV, and <strong>T</strong> for fold territories.</li>
+        </ul>
+      </div>
+
+      <!-- Group / Fold Reference Card (Orengo Protein Chart inspired) -->
+      <div class="inspection" id="group-inspection" hidden>
+        <header class="domain-head">
+          <div class="domain-title-wrap">
+            <div class="domain-id-row">
+              <span id="grp-level" class="grp-level-pill"></span>
+              <h2 id="grp-code"></h2>
+              <span id="grp-superfold" class="superfold-pill" hidden title="One of the 10 most populated CATH topologies">★ Superfold</span>
+              <button id="close-group" class="icon-button" type="button" aria-label="Clear group filter" title="Clear group filter (Esc)">×</button>
+            </div>
+            <p id="grp-name"></p>
+            <p class="domain-range" id="grp-rep-line"></p>
+          </div>
+        </header>
+
+        <div class="structure" id="grp-structure-box">
+          <div id="grp-structure" aria-label="Representative medoid domain structure"></div>
+          <div class="structure-overlay" id="grp-structure-message" role="status">Loading representative…</div>
+          <div class="structure-tools">
+            <span class="structure-key" id="grp-struct-key" aria-hidden="true"><i></i>SS</span>
+            <button id="grp-ss-toggle" class="ss-btn" type="button" aria-pressed="true" title="Toggle N→C / Secondary Structure colouring">SS</button>
+            <button id="grp-spin-structure" type="button" aria-pressed="false" title="Spin">⟳</button>
+            <button id="grp-reset-structure" type="button" title="Reset view">⌂</button>
+          </div>
+        </div>
+
+        <dl class="facts grp-facts">
+          <div><dt>Domains</dt><dd id="grp-count"></dd></div>
+          <div><dt>Atlas share</dt><dd id="grp-share"></dd></div>
+          <div><dt title="Mean length and standard deviation in residues">Length (SD)</dt><dd id="grp-length"></dd></div>
+        </dl>
+
+        <div class="grp-meta-strip">
+          <div class="grp-ss-readout" id="grp-ss-readout"></div>
+          <button id="grp-inspect-medoid" class="copy-btn" type="button">Inspect medoid →</button>
+        </div>
+
+        <section aria-label="Domain length distribution">
+          <div class="section-head">
+            <h3>Length distribution</h3>
+            <span class="seq-meta" id="grp-len-range"></span>
+          </div>
+          <div class="len-spark" id="grp-len-spark"></div>
+        </section>
+
+        <section aria-label="Sub-groups">
+          <div class="section-head">
+            <h3 id="grp-children-title">Sub-groups</h3>
+            <span class="seq-meta" id="grp-children-meta"></span>
+          </div>
+          <div class="rows" id="grp-children"></div>
+        </section>
+      </div>
+
+      <div class="inspection" id="inspection" hidden>
+        <header class="domain-head">
+          <div class="domain-title-wrap">
+            <div class="domain-id-row">
+              <h2 id="domain-id"></h2>
+              <button id="close-domain" class="icon-button" type="button" aria-label="Deselect domain" title="Deselect domain (Esc or click empty map)">×</button>
+            </div>
+            <p id="domain-name"></p>
+            <p class="domain-range" id="domain-range"></p>
+          </div>
+          <div class="domain-actions">
+            <button id="toggle-similar" class="similar-btn" type="button" aria-pressed="false" title="Spotlight top-50 exact 128-D neighbours on the map">Show Similar</button>
+            <div class="domain-links">
+              <button id="center-domain" class="icon-button" aria-label="Locate on map" title="Locate on map"><span class="target-icon" aria-hidden="true"></span></button>
+              <a id="cath-link" target="_blank" rel="noopener noreferrer" title="Open in CATH">CATH</a>
+              <a id="pdb-link" target="_blank" rel="noopener noreferrer" title="Open in RCSB PDB">PDB</a>
+            </div>
+          </div>
+        </header>
+
+        <div class="structure" id="structure-box">
+          <div id="structure" aria-label="Domain structure, cartoon coloured N- to C-terminus"></div>
+          <div class="structure-overlay" id="structure-message" role="status">Loading structure</div>
+          <div class="structure-tools">
+            <span class="structure-key" aria-hidden="true"><i></i>N → C</span>
+            <button id="ss-toggle" class="ss-btn" type="button" aria-pressed="false" title="Toggle N→C / Secondary Structure (Orengo SS) colouring">N→C</button>
+            <button id="spin-structure" aria-pressed="false" title="Spin">⟳</button>
+            <button id="reset-structure" title="Reset view">⌂</button>
+          </div>
+        </div>
+
+        <dl class="facts">
+          <div><dt>Length</dt><dd id="fact-length"></dd></div>
+          <div><dt>SF members</dt><dd id="fact-members"></dd></div>
+          <div class="fact-typ">
+            <dt title="Cosine similarity to the superfamily centroid, and percentile among members">Typicality <span id="fact-typicality"></span></dt>
+            <dd class="typ-bar-wrap">
+              <div class="typ-bar"><i id="typ-fill"></i></div>
+            </dd>
+          </div>
+        </dl>
+
+        <!-- Biological & Functional Annotations (RCSB PDB / UniProt / EC / Pfam / GO) -->
+        <section class="annot-section" id="annot-section" aria-label="Functional annotations" hidden>
+          <h3>Functional Annotations</h3>
+          <div class="annot-card" id="annot-card"></div>
+        </section>
+
+        <!-- Sequence Viewer (selectable 10-aa blocks + Copy FASTA) -->
+        <section class="seq-section" aria-label="Domain sequence">
+          <div class="section-head">
+            <h3>Sequence <button id="copy-fasta" class="copy-btn" type="button" title="Copy FASTA sequence">Copy FASTA</button></h3>
+            <span class="seq-meta" id="seq-count"></span>
+          </div>
+          <div class="seq-grid" id="seq-grid"></div>
+        </section>
+
+        <section class="lineage" aria-label="CATH classification">
+          <div class="section-head">
+            <h3>Classification</h3>
+            <span class="seq-meta">Domains</span>
+          </div>
+          <ol id="lineage"></ol>
+        </section>
+
+        <!-- Tabbed Similarity Explorer: Nearest (10) | Cross-SF Hits (8) | Superfamilies (8) -->
+        <section class="sim-section" aria-label="128-D similarity explorer">
+          <div class="sim-tabs" role="tablist">
+            <button class="sim-tab" role="tab" aria-selected="true" data-tab="nearest" type="button">Nearest (10)</button>
+            <button class="sim-tab" role="tab" aria-selected="false" data-tab="cross" type="button">Cross-SF Hits</button>
+            <button class="sim-tab" role="tab" aria-selected="false" data-tab="sf" type="button">Superfamilies</button>
+            <label class="switch" title="Draw links to these domains on the map"><input type="checkbox" id="show-links" checked><span>Links</span></label>
+          </div>
+          <p class="section-note" id="sim-note">Exact cosine similarity in 128-D. Click a row to inspect, or ⇄ to compare side by side.</p>
+          <div class="small-sf-note" id="small-sf-note" hidden></div>
+          <div class="rows" id="neighbors" aria-live="polite"></div>
+          <div class="rows" id="cross-neighbors" hidden></div>
+          <div class="rows" id="superfamilies" hidden></div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Side-by-side Domain Comparison Dialog -->
+  <dialog id="compare-dialog" class="compare-dialog" aria-labelledby="compare-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close comparison">×</button></form>
+    <header class="compare-head">
+      <h2 id="compare-title">Compare domains</h2>
+      <div class="compare-metric">
+        <span class="compare-metric-label">128-D cosine</span>
+        <strong id="compare-cosine">—</strong>
+        <span id="compare-shared-tag" class="tag"></span>
+      </div>
+    </header>
+    <div class="compare-grid">
+      <div class="compare-card">
+        <div class="compare-card-head">
+          <strong id="cmp-a-id"></strong>
+          <span id="cmp-a-len" class="compare-len"></span>
+        </div>
+        <p id="cmp-a-name" class="compare-name"></p>
+        <p id="cmp-a-code" class="compare-code"></p>
+        <div class="structure compare-structure">
+          <div id="cmp-structure-a" aria-label="First domain structure"></div>
+          <div class="structure-overlay" id="cmp-msg-a" role="status">Loading…</div>
+          <div class="structure-tools">
+            <span class="structure-key" aria-hidden="true"><i></i>N → C</span>
+            <button id="cmp-ss-a" class="ss-btn" type="button" aria-pressed="false" title="Toggle N→C / SS">N→C</button>
+            <button id="cmp-spin-a" type="button" aria-pressed="false" title="Spin">⟳</button>
+            <button id="cmp-reset-a" type="button" title="Reset view">⌂</button>
+          </div>
+        </div>
+        <p id="cmp-a-range" class="domain-range"></p>
+      </div>
+      <div class="compare-card">
+        <div class="compare-card-head">
+          <strong id="cmp-b-id"></strong>
+          <span id="cmp-b-len" class="compare-len"></span>
+        </div>
+        <p id="cmp-b-name" class="compare-name"></p>
+        <p id="cmp-b-code" class="compare-code"></p>
+        <div class="structure compare-structure">
+          <div id="cmp-structure-b" aria-label="Second domain structure"></div>
+          <div class="structure-overlay" id="cmp-msg-b" role="status">Loading…</div>
+          <div class="structure-tools">
+            <span class="structure-key" aria-hidden="true"><i></i>N → C</span>
+            <button id="cmp-ss-b" class="ss-btn" type="button" aria-pressed="false" title="Toggle N→C / SS">N→C</button>
+            <button id="cmp-spin-b" type="button" aria-pressed="false" title="Spin">⟳</button>
+            <button id="cmp-reset-b" type="button" title="Reset view">⌂</button>
+          </div>
+        </div>
+        <p id="cmp-b-range" class="domain-range"></p>
+      </div>
+    </div>
+    <table class="compare-lineage" aria-label="CATH lineage comparison">
+      <thead><tr><th>Level</th><th id="cmp-th-a">Domain A</th><th id="cmp-th-b">Domain B</th><th>Match</th></tr></thead>
+      <tbody id="cmp-lineage-body"></tbody>
+    </table>
+  </dialog>
+
+  <!-- Interactive Periodic Table of Folds (inspired by Garratt & Orengo's The Protein Chart) -->
+  <dialog id="chart-dialog" class="chart-dialog" aria-labelledby="chart-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close Fold Chart">×</button></form>
+    <header class="chart-head">
+      <div>
+        <h2 id="chart-title">Periodic Table of CATH Folds</h2>
+        <p class="chart-sub">Columns are CATH architectures (with % of the 120,707-domain atlas); tiles are top topologies with mean (SD) residue length. <span class="superfold-inline">★ Gold tiles</span> mark the top 10 superfolds. Click any architecture or fold to explore its territory.</p>
+      </div>
+      <div class="chart-tabs" role="tablist">
+        <button class="chart-tab" type="button" role="tab" aria-selected="true" data-class="all">All Classes</button>
+        <button class="chart-tab" type="button" role="tab" aria-selected="false" data-class="1">Mainly α</button>
+        <button class="chart-tab" type="button" role="tab" aria-selected="false" data-class="2">Mainly β</button>
+        <button class="chart-tab" type="button" role="tab" aria-selected="false" data-class="3">α/β</button>
+      </div>
+    </header>
+    <div class="chart-board" id="chart-board"></div>
+  </dialog>
+
+  <dialog id="about">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form>
+    <img src="./contrasted-logo.png" alt="ContrasTED" class="about-logo" width="150" height="40">
+    <h2>How this atlas is made</h2>
+    <p id="coverage">Loading coverage…</p>
+    <p><strong>Layout.</strong> <span id="method-text"></span>. Stage 1 fits cosine t-SNE on ≤50 representatives per superfamily with size-balanced (1 / √|SF|) cross-superfamily affinities so mega-superfamilies do not crowd out smaller folds; Stage 2 places the remaining domains via <code>openTSNE.transform</code> and refines locally with pure perplexity-30 affinities (<code>unseen_purity15 = 0.827</code> vs 128-D ceiling <code>0.846</code>).</p>
+    <p><strong>What to trust.</strong> Positions and gaps in 2-D are approximate. Neighbours, cross-superfamily hits, and pairwise comparisons come from exact cosine search in 128 dimensions. Use <strong>Show Similar</strong> to spotlight the top-50 exact 128-D neighbours on the map.</p>
+    <p><strong>Annotations.</strong> Functional annotations (protein description, organism, UniProt, EC number, Pfam domains, GO terms, and experimental resolution) are fetched on demand from the RCSB PDB API and cached locally.</p>
+    <p><strong>Shortcuts.</strong> <code>/</code> search · <code>Q</code> batch query drawer · <code>]</code> toggle inspector · <code>L</code> labels · <code>T</code> territories · <code>S</code> lasso · <code>Esc</code> deselect / clear.</p>
+  </dialog>
+</body>
+</html>
